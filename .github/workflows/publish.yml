@@ -3,8 +3,9 @@ name: Publish
 # Runs when a maintainer publishes the draft release that release-please.yml
 # creates on merging its release PR. Builds the science and humanities PDFs and
 # the source tarball from the release tag and attaches them to that release,
-# then rebuilds the `package` branch, the tree the Typst Universe submission is
-# copied from. A manual run does the same for the release of the tag it names.
+# then rebuilds the `package` branch and copies it into the Typst Universe
+# registry fork TJ-CSCCG/packages, ready to submit (see the universe job). A
+# manual run does the same for the release of the tag it names.
 on:
   release:
     types: [published]
@@ -86,7 +87,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tarball="modern-tongji-thesis-${TAG}.tar.gz"
+          # Written outside the checkout, so the package branch built from this
+          # checkout below does not commit it.
+          tarball="$RUNNER_TEMP/modern-tongji-thesis-${TAG}.tar.gz"
           git archive --format=tar.gz --output="$tarball" HEAD
           gh release upload "$TAG" "$tarball" --clobber
 
@@ -111,3 +114,126 @@ jobs:
           git add -f thumbnail.png
           git commit -m "chore: package ${TAG} for Typst Universe"
           git push --force origin HEAD:refs/heads/package
+
+  # The Typst Universe submission. Typst Universe takes a package as a pull
+  # request to typst/packages that adds packages/preview/<name>/<version>/; its
+  # PR template asks for the title "<name>:<version>". This job copies the
+  # package branch into that folder on a branch of the registry fork
+  # TJ-CSCCG/packages and pushes it with the org App token (tj-csccg-quill).
+  #
+  # The branch is one commit on the fork's own main, so the push touches no
+  # workflow file and needs no workflows permission; the pull request's diff is
+  # still only the new folder. The App cannot open a pull request in
+  # typst/packages, a repository it is not installed on, so the job summary
+  # links a prefilled one for a maintainer to submit. With the repository
+  # secret TYPST_PACKAGES_TOKEN (a maintainer's classic token with the
+  # public_repo scope) the job opens the pull request itself.
+  universe:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      FORK: TJ-CSCCG/packages
+      PKG: modern-tongji-thesis
+    steps:
+      - name: Checkout the package branch
+        uses: actions/checkout@v6
+        with:
+          ref: package
+          path: package
+
+      - name: Mint the org App token for the registry fork
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          owner: TJ-CSCCG
+          repositories: packages
+          permission-contents: write
+
+      - name: Checkout the registry fork
+        uses: actions/checkout@v6
+        with:
+          repository: ${{ env.FORK }}
+          token: ${{ steps.app-token.outputs.token }}
+          path: registry
+          sparse-checkout: packages/preview/${{ env.PKG }}
+
+      - name: Copy the package into the registry
+        id: copy
+        run: |
+          version=$(sed -n 's/^version = "\(.*\)"$/\1/p' package/typst.toml)
+          if [ "v${version}" != "$TAG" ]; then
+            echo "::error::The package branch holds ${version}, not ${TAG}."
+            exit 1
+          fi
+          dest="registry/packages/preview/${PKG}/${version}"
+          if [ -e "$dest" ]; then
+            echo "::error::${dest#registry/} already exists on ${FORK}'s main."
+            exit 1
+          fi
+          mkdir -p "$dest"
+          # Everything the package branch holds except the repository's own
+          # tooling, which is not part of the package.
+          rsync -a \
+            --exclude .git --exclude .github --exclude .gitignore \
+            --exclude release-please-config.json --exclude .release-please-manifest.json \
+            --exclude '*.tar.gz' \
+            package/ "$dest/"
+          ls -la "$dest"
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "branch=${PKG}-${version}" >> "$GITHUB_OUTPUT"
+
+      - name: Push the submission branch to the fork
+        env:
+          BRANCH: ${{ steps.copy.outputs.branch }}
+          VERSION: ${{ steps.copy.outputs.version }}
+        run: |
+          cd registry
+          git config user.name 'tj-csccg-quill[bot]'
+          git config user.email 'tj-csccg-quill[bot]@users.noreply.github.com'
+          git checkout -b "$BRANCH"
+          git add "packages/preview/${PKG}/${VERSION}"
+          git commit -m "${PKG}:${VERSION}"
+          git push --force origin "HEAD:refs/heads/${BRANCH}"
+
+      - name: Open or link the pull request to typst/packages
+        env:
+          BRANCH: ${{ steps.copy.outputs.branch }}
+          VERSION: ${{ steps.copy.outputs.version }}
+          SUBMIT_TOKEN: ${{ secrets.TYPST_PACKAGES_TOKEN }}
+        run: |
+          title="${PKG}:${VERSION}"
+          body=$(cat <<EOF
+          I am submitting
+          - [ ] a new package
+          - [x] an update for a package
+
+          Description: $(sed -n 's/^description = "\(.*\)"$/\1/p' package/typst.toml). The changes in this version are in the release notes: https://github.com/${GITHUB_REPOSITORY}/releases/tag/${TAG}
+          EOF
+          )
+          head="${FORK%%/*}:${FORK##*/}:${BRANCH}"
+          if [ -n "$SUBMIT_TOKEN" ]; then
+            export GH_TOKEN="$SUBMIT_TOKEN"
+            existing=$(gh pr list -R typst/packages --head "$BRANCH" --state open --json url,headRepositoryOwner \
+              --jq "map(select(.headRepositoryOwner.login == \"${FORK%%/*}\"))[0].url // empty")
+            if [ -n "$existing" ]; then
+              url="$existing"
+            else
+              url=$(gh pr create -R typst/packages --base main --head "${FORK%%/*}:${BRANCH}" --title "$title" --body "$body")
+            fi
+            echo "::notice::Typst Universe pull request: $url"
+            echo "Typst Universe pull request: $url" >> "$GITHUB_STEP_SUMMARY"
+          else
+            q=$(jq -rn --arg t "$title" --arg b "$body" '"title=\($t|@uri)&body=\($b|@uri)"')
+            url="https://github.com/typst/packages/compare/main...${head}?expand=1&${q}"
+            echo "::notice::Submit ${title} to Typst Universe: ${url}"
+            {
+              echo "### Submit ${title} to Typst Universe"
+              echo
+              echo "The package is on branch \`${BRANCH}\` of ${FORK}. [Open the prefilled pull request](${url}) and click **Create pull request**."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
