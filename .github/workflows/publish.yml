@@ -121,9 +121,12 @@ jobs:
   # package branch into that folder on a branch of the registry fork
   # TJ-CSCCG/packages and pushes it with the org App token (tj-csccg-quill).
   #
-  # The branch is one commit on the fork's own main, so the push touches no
-  # workflow file and needs no workflows permission; the pull request's diff is
-  # still only the new folder. The App cannot open a pull request in
+  # The branch is one commit on the newest commit the fork shares with
+  # typst/packages' main (their merge base): the fork's own main also carries
+  # old submission commits, which would otherwise join the pull request, and
+  # a commit already in the fork needs no workflows permission to push on, where
+  # upstream's newer history (which edits workflow files) would. The pull
+  # request's diff is only the new folder. The App cannot open a pull request in
   # typst/packages, a repository it is not installed on, so the job summary
   # links a prefilled one for a maintainer to submit. With the repository
   # secret TYPST_PACKAGES_TOKEN (a maintainer's classic token with the
@@ -154,10 +157,20 @@ jobs:
           repositories: packages
           permission-contents: write
 
+      - name: Find the commit the fork shares with typst/packages
+        id: base
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha=$(gh api "repos/typst/packages/compare/main...${FORK%%/*}:${FORK##*/}:main" --jq .merge_base_commit.sha)
+          echo "Basing the submission on ${sha}"
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+
       - name: Checkout the registry fork
         uses: actions/checkout@v6
         with:
           repository: ${{ env.FORK }}
+          ref: ${{ steps.base.outputs.sha }}
           token: ${{ steps.app-token.outputs.token }}
           path: registry
           sparse-checkout: packages/preview/${{ env.PKG }}
@@ -172,7 +185,7 @@ jobs:
           fi
           dest="registry/packages/preview/${PKG}/${version}"
           if [ -e "$dest" ]; then
-            echo "::error::${dest#registry/} already exists on ${FORK}'s main."
+            echo "::error::${dest#registry/} already exists in the commit the submission is based on."
             exit 1
           fi
           mkdir -p "$dest"
@@ -225,12 +238,13 @@ jobs:
             else
               url=$(gh pr create -R typst/packages --base main --head "${FORK%%/*}:${BRANCH}" --title "$title" --body "$body")
             fi
-            echo "::notice::Typst Universe pull request: $url"
+            echo "::notice::Typst Universe pull request: ${url}"
             echo "Typst Universe pull request: $url" >> "$GITHUB_STEP_SUMMARY"
           else
             q=$(jq -rn --arg t "$title" --arg b "$body" '"title=\($t|@uri)&body=\($b|@uri)"')
             url="https://github.com/typst/packages/compare/main...${head}?expand=1&${q}"
-            echo "::notice::Submit ${title} to Typst Universe: ${url}"
+            # A workflow command decodes %0A, so escape % to keep the link whole.
+            echo "::notice::Submit ${title} to Typst Universe: ${url//%/%25}"
             {
               echo "### Submit ${title} to Typst Universe"
               echo
