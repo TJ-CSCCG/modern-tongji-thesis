@@ -193,7 +193,6 @@ jobs:
           # tooling, which is not part of the package.
           rsync -a \
             --exclude .git --exclude .github --exclude .gitignore \
-            --exclude release-please-config.json --exclude .release-please-manifest.json \
             --exclude '*.tar.gz' \
             package/ "$dest/"
           ls -la "$dest"
