@@ -29,9 +29,9 @@
 
 ### Pull Request 前的检查清单 | Before Your PR
 
-PR 标题与提交信息遵循 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/)，例如 `feat: 新增跨页续表`、`fix: 修正列表基线偏移`。发布工具 release-please 据此生成更新日志并决定下一个版本号：`feat` 记入“新增”并提升次版本号，`fix` 记入“修正”并提升修订号，`refactor` 与 `perf` 记入“规范对齐”，`docs`、`chore`、`ci`、`build` 记入“文档与维护”。
+PR 标题与提交信息遵循 [Conventional Commits](https://www.conventionalcommits.org/zh-hans/)，例如 `feat: 新增跨页续表`、`fix: 修正列表基线偏移`。发布工具 release-please 据此生成更新日志：`feat` 记入“新增”，`fix` 记入“修正”，`refactor` 与 `perf` 记入“规范对齐”，`docs`、`chore`、`ci`、`build` 记入“文档与维护”。每次发布只提升修订号。
 
-PR titles and commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), e.g. `feat: add continued tables` or `fix: correct the list baseline`. release-please reads them to write the changelog and choose the next version: `feat` goes under New Features and bumps the minor version, `fix` goes under Fixes and bumps the patch version, `refactor` and `perf` go under Spec Alignment, and `docs`, `chore`, `ci` and `build` go under Docs & Maintenance.
+PR titles and commit messages follow [Conventional Commits](https://www.conventionalcommits.org/), e.g. `feat: add continued tables` or `fix: correct the list baseline`. release-please reads them to write the changelog: `feat` goes under New Features, `fix` under Fixes, `refactor` and `perf` under Spec Alignment, and `docs`, `chore`, `ci` and `build` under Docs & Maintenance. Every release bumps only the patch version.
 
 模板中的文件统一通过 `#import "../lib.typ": *`（按目录层级调整 `../` 的个数）引用本仓库，发布时会被自动替换为 `@preview` 引用，无需手动维护补丁。
 
@@ -39,9 +39,9 @@ Template files import this repository with `#import "../lib.typ": *` (one `../` 
 
 ## 发布流程 | Releasing
 
-版本号由 release-please 维护，请勿手动修改 `typst.toml` 或 `package.json` 中的版本号。如需指定版本号，在提交信息末尾加一行 `Release-As: X.Y.Z`。
+版本号由 release-please 维护，请勿手动修改 `typst.toml` 或 `package.json` 中的版本号。提升次版本号或主版本号时，在提交信息末尾加一行 `Release-As: X.Y.Z`。
 
-release-please maintains the version: do not edit it in `typst.toml` or `package.json` by hand. To choose a version, end a commit message with a `Release-As: X.Y.Z` line.
+release-please maintains the version: do not edit it in `typst.toml` or `package.json` by hand. To move the minor or major version, end a commit message with a `Release-As: X.Y.Z` line.
 
 1. 每次推送到 `main` 后，[Release PR](.github/workflows/release-please.yml) 工作流更新一个发布 PR：它写入 `CHANGELOG.md`，并提升 `package.json` 与 `typst.toml` 中的版本号。
    On every push to `main`, the [Release PR](.github/workflows/release-please.yml) workflow updates a release PR that writes `CHANGELOG.md` and bumps the version in `package.json` and `typst.toml`.
