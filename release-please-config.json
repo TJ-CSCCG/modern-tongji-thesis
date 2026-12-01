@@ -4,9 +4,9 @@
   "packages": {
     ".": {
       "release-type": "node",
+      "versioning": "always-bump-patch",
       "draft": true,
       "force-tag-creation": true,
-      "bump-minor-pre-major": true,
       "changelog-sections": [
         { "type": "feat", "section": "新增 | New Features" },
         { "type": "fix", "section": "修正 | Fixes" },
