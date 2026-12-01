@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.3.1](https://github.com/TJ-CSCCG/modern-tongji-thesis/compare/v0.3.0...v0.3.1) (2026-12-01)
+
+
+### 文档与维护 | Docs & Maintenance
+
+* base the Universe submission on the fork's merge base with typst/packages ([#26](https://github.com/TJ-CSCCG/modern-tongji-thesis/issues/26)) ([6b74557](https://github.com/TJ-CSCCG/modern-tongji-thesis/commit/6b74557f6d946559519b35c645b74be31edb2265))
+* every release bumps only the patch version ([#27](https://github.com/TJ-CSCCG/modern-tongji-thesis/issues/27)) ([7d725e7](https://github.com/TJ-CSCCG/modern-tongji-thesis/commit/7d725e7fbfaf8021230d5c776e290eb4d591ef00))
+* keep the release-please config and manifest in .github ([#28](https://github.com/TJ-CSCCG/modern-tongji-thesis/issues/28)) ([9dd9c96](https://github.com/TJ-CSCCG/modern-tongji-thesis/commit/9dd9c967bdece18fe637a1228c056a4a265a9fb8))
+* prepare the Typst Universe submission in Publish ([#24](https://github.com/TJ-CSCCG/modern-tongji-thesis/issues/24)) ([be5bdfa](https://github.com/TJ-CSCCG/modern-tongji-thesis/commit/be5bdfada157566a74e671c29fa51abc1ea77308))
+
 ## [0.3.0](https://github.com/TJ-CSCCG/modern-tongji-thesis/compare/v0.2.0...v0.3.0) (2026-11-28)
 
 
